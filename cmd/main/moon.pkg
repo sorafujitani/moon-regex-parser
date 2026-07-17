@@ -1,0 +1,5 @@
+// import {
+//   "sorafujitani/moon-regex-parser" @lib,
+// }
+
+pkgtype(kind: "executable")
