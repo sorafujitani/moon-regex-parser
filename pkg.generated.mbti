@@ -1,0 +1,33 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "sorafujitani/moon-regex-parser"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn parse(String) -> Ast raise ParseError
+
+// Errors
+pub suberror ParseError {
+  ParseError(String)
+} derive(@debug.Debug)
+
+// Types and methods
+pub(all) enum Ast {
+  Literal(Char)
+  Concat(Array[Ast])
+  Choice(Array[Ast])
+  Repetition(Ast, Quantifier)
+} derive(Eq, @debug.Debug)
+
+pub(all) enum Quantifier {
+  Star
+  Plus
+  Question
+} derive(Eq, @debug.Debug)
+
+// Type aliases
+
+// Traits
+

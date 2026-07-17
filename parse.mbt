@@ -1,5 +1,5 @@
 ///|
-priv suberror ParseError {
+pub suberror ParseError {
   ParseError(String)
 } derive(Debug)
 
@@ -42,7 +42,7 @@ fn Parser::parse_literal(self : Parser) -> Ast raise ParseError {
       }
     }
     Some('(' | ')' | '*' | '=' | '?' | '|') =>
-      raise ParseError("enexpected metacharacter at offset \{self.offset}")
+      raise ParseError("unexpected metacharacter at offset \{self.offset}")
     Some(c) => {
       self.advance()
       Literal(c)
@@ -53,7 +53,11 @@ fn Parser::parse_literal(self : Parser) -> Ast raise ParseError {
 
 ///|
 fn Parser::parse_repetition(self : Parser) -> Ast raise ParseError {
-  let child = self.parse_literal()
+  //let child = self.parse_literal()
+  let child = match self.peek() {
+    Some('(') => self.parse_group()
+    _ => self.parse_literal()
+  }
   match self.peek() {
     Some('*') => {
       self.advance()
@@ -68,6 +72,43 @@ fn Parser::parse_repetition(self : Parser) -> Ast raise ParseError {
       Repetition(child, Question)
     }
     _ => child
+  }
+}
+
+///|
+fn Parser::parse_group(self : Parser) -> Ast raise ParseError {
+  self.advance()
+  let ast = self.parse_choice()
+  match self.peek() {
+    Some(')') => {
+      self.advance()
+      ast
+    }
+    _ => raise ParseError("unclosed group at offset \{self.offset}")
+  }
+}
+
+///|
+fn Parser::parse_concat(self : Parser) -> Ast raise ParseError {
+  let children : Array[Ast] = []
+  while !(self.peek() is (None | Some('|' | ')'))) {
+    children.push(self.parse_repetition())
+  }
+  match children {
+    [single] => single
+    _ => Concat(children)
+  }
+}
+
+fn Parser::parse_choice(self : Parser) -> Ast raise ParseError {
+  let children = [self.parse_concat()]
+  while self.peek() is Some('|') {
+    self.advance()
+    children.push(self.parse_concat())
+  }
+  match children {
+    [single] => single
+    _ => Choice(children)
   }
 }
 
@@ -139,4 +180,49 @@ test "double quantifier is left for the caller" {
   let p = Parser::new("a**")
   assert_eq(p.parse_repetition(), Repetition(Literal('a'), Star))
   assert_eq(p.peek(), Some('*'))
+}
+
+///|
+test "concatenation" {
+  assert_eq(
+    Parser::new("ab").parse_choice(),
+    Concat([Literal('a'), Literal('b')]),
+  )
+}
+
+///|
+test "choice keeps left-to-right order" {
+  assert_eq(
+    Parser::new("a|b").parse_choice(),
+    Choice([Literal('a'), Literal('b')]),
+  )
+}
+
+///|
+test "repetition binds tighter than concat and choice" {
+  assert_eq(
+    Parser::new("a|b*").parse_choice(),
+    Choice([Literal('a'), Repetition(Literal('b'), Star)]),
+  )
+}
+
+///|
+test "group resets to choice level" {
+  assert_eq(
+    Parser::new("(a|b)c").parse_choice(),
+    Concat([Choice([Literal('a'), Literal('b')]), Literal('c')]),
+  )
+  assert_eq(
+    Parser::new("(a|b)*").parse_choice(),
+    Repetition(Choice([Literal('a'), Literal('b')]), Star),
+  )
+}
+
+///|
+test "unclosed group is rejected" {
+  try Parser::new("(a").parse_choice() catch {
+    ParseError(msg) => assert_true(msg.contains("unclosed"))
+  } noraise {
+    _ => fail("expected a parse error")
+  }
 }
